@@ -1,89 +1,226 @@
-struct Todo {
+use std::io::{self, Write};
+
+struct Task {
     id: u32,
     title: String,
     done: bool,
 }
 
-
-
 struct TodoList {
-    todos: Vec<Todo>,
-    next_id:u32
+    tasks: Vec<Task>,
+    next_id: u32,
 }
 
+impl TodoList {
+    //tạo TodoList rỗng, next_id bắt đầu từ 1
+    fn new() -> Self {
+        TodoList {
+            tasks: Vec::new(),
+            next_id: 1,
+        }
+    }
 
-fn add(todos: &mut Vec<Todo>, title: &str) {
-    let next_id = todos.iter().map(|t| t.id).max().unwrap_or(0) + 1;
-    let todo = Todo {
-        id: next_id,
-        title: title.to_string(),
-        done: false,
-    };
-    todos.push(todo);
-}
+    // add a new tasks to the list
+    fn add(&mut self, title: &str) -> u32 {
+        let id = self.next_id;
+        let task = Task {
+            id,
+            title: title.to_string(),
+            done: false,
+        };
+        self.tasks.push(task);
+        self.next_id += 1;
 
-fn list(todos: &[Todo]) {
-    for todo in todos {
-        println!(
-            "{}: {} [{}]",
-            todo.id,
-            todo.title,
-            if todo.done { "X" } else { "" }
-        );
+        // return the id of the new task
+        //or return self.next_id;
+        id
+    }
+
+    // complete a task by id
+    fn complete(&mut self, id: u32) -> Result<(), String> {
+        let task = self
+            .tasks
+            .iter_mut()
+            .find(|t| t.id == id)
+            .ok_or_else(|| format!("Không tìm thấy id: {id}"))?;
+        task.done = true;
+        Ok(())
+    }
+
+    // delete a task by id
+    fn delete(&mut self, id: u32) -> Result<(), String> {
+        let index = self
+            .tasks
+            .iter()
+            .position(|t| t.id == id)
+            .ok_or_else(|| format!("Không tìm thấy id: {id}"))?;
+
+        self.tasks.remove(index);
+
+        Ok(())
+    }
+
+    // list all tasks
+    fn list(&self) -> &[Task] {
+        if self.tasks.is_empty() {
+            println!("Danh sách task trống");
+            return &[];
+        }
+
+        for task in &self.tasks {
+            println!(
+                "{}: {} [{}]",
+                task.id,
+                task.title,
+                if task.done { "X" } else { " " }
+            );
+        }
+        &self.tasks
     }
 }
 
-fn complete(todos: &mut [Todo], id: u32) -> Result<(), String> {
-    let todo = todos
-        .iter_mut()
-        .find(|t| t.id == id)
-        .ok_or(format!("Không tìm thấy id: {id}"))?;
-    todo.done = true;
-    Ok(())
+#[derive(Debug, PartialEq)]
+enum Command {
+    Add(String),
+    Complete(u32),
+    Delete(u32),
+    List,
+    Quit,
 }
 
-fn delete(todos: &mut Vec<Todo>, id: u32) -> Result<(), String> {
-    let index = todos
-        .iter()
-        .position(|t| t.id == id)
-        .ok_or(format!("Không tìm thấy id: {id}"))?;
+// ----phân tích chuỗi nhập thành Command.
+fn parse_command(input: &str) -> Result<Command, String> {
+    let input = input.trim();
+    let (cmd, arg) = match input.split_once(' ') {
+        Some((c, a)) => (c, a.trim()),
+        None => (input, ""),
+    };
 
-    todos.remove(index);
-    Ok(())
+    match cmd {
+        "add" => {
+            if arg.is_empty() {
+                Err("Thiếu tên Task".to_string())
+            } else {
+                Ok(Command::Add(arg.to_string()))
+            }
+        }
+        "done" => parse_id(arg).map(Command::Complete),
+        "delete" => parse_id(arg).map(Command::Delete),
+        "list" => Ok(Command::List),
+        "quit" => Ok(Command::Quit),
+        _ => Err(format!("Lệnh không hợp lệ: {}", cmd)),
+    }
+}
+
+// fn parse id
+fn parse_id(arg: &str) -> Result<u32, String> {
+    arg.parse::<u32>()
+        .map_err(|_| "ID không hợp lệ".to_string())
 }
 
 fn main() {
-    let mut todos: Vec<Todo> = Vec::new();
+    let mut todo = TodoList::new();
+    println!("Todo List - lệnh add <tên task> | done <id> | delete <id>, list, quit");
 
-    // add some todos
-    add(&mut todos, "Buy milk");
-    add(&mut todos, "Buy bread");
-    add(&mut todos, "Buy eggs");
-    add(&mut todos, "Do exercise");
+    loop {
+        print!("> ");
 
-    // list todos
-    list(&todos);
+        io::stdout().flush().unwrap();
 
-    // complete a todo
-    if let Err(e) = complete(&mut todos, 2) {
-        println!("Lỗi: {e}");
+        let mut input = String::new();
+        if io::stdin().read_line(&mut input).unwrap() == 0 {
+            break;
+        }
+
+        // match parse_command(&input)
+        match parse_command(input.trim()) {
+            Ok(cmd) => match cmd {
+                Command::Add(title) => {
+                    let id = todo.add(&title);
+                    println!("Đã thêm task với id: {}", id);
+                }
+                Command::Complete(id) => match todo.complete(id) {
+                    Ok(_) => println!("Đã hoàn thành task với id: {}", id),
+                    Err(e) => println!("Lỗi: {}", e),
+                },
+                Command::Delete(id) => match todo.delete(id) {
+                    Ok(_) => println!("Đã xóa task với id: {}", id),
+                    Err(e) => println!("Lỗi: {}", e),
+                },
+                Command::List => {
+                    todo.list();
+                }
+                Command::Quit => {
+                    break;
+                }
+            },
+
+            Err(e) => {
+                println!("Lỗi: {}", e);
+            }
+        }
     }
-
-    if let Err(e) = complete(&mut todos, 33) {
-        println!("Lỗi: {e}");
-    }
-
-    // list todos
-    list(&todos);
-
-    // delete a todo
-    
-    if let Err(e) = delete(&mut todos, 35) {
-        println!("Lỗi: {e}");
-    }
-
-    //list todos
-    list(&todos);
 
     println!("-----END");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn add_tang_id() {
+        let mut t = TodoList::new();
+        assert_eq!(t.add("Học Rust"), 1);
+        assert_eq!(t.add("Đọc Zero2Prod"), 2);
+        assert_eq!(t.list().len(), 2);
+        assert!(!t.list()[0].done);
+    }
+
+    #[test]
+    fn complete_ok_va_loi() {
+        let mut t = TodoList::new();
+        let id = t.add("A");
+        assert!(t.complete(id).is_ok());
+        assert!(t.list()[0].done);
+        assert!(t.complete(99).is_err());
+    }
+
+    #[test]
+    fn delete_ok_va_loi() {
+        let mut t = TodoList::new();
+        let id = t.add("A");
+        t.add("B");
+        assert!(t.delete(id).is_ok());
+        assert_eq!(t.list().len(), 1);
+        assert_eq!(t.list()[0].title, "B");
+        assert!(t.delete(id).is_err());
+    }
+
+    #[test]
+    fn id_khong_dung_lai_sau_khi_xoa() {
+        let mut t = TodoList::new();
+        let a = t.add("A");
+        t.delete(a).unwrap();
+        assert_eq!(t.add("B"), 2);
+    }
+
+    #[test]
+    fn parse_cac_lenh() {
+        assert_eq!(
+            parse_command("add Mua sữa"),
+            Ok(Command::Add("Mua sữa".into()))
+        );
+        assert_eq!(parse_command("done 3"), Ok(Command::Complete(3)));
+        assert_eq!(parse_command("delete 2"), Ok(Command::Delete(2)));
+        assert_eq!(parse_command("list"), Ok(Command::List));
+        assert_eq!(parse_command("quit"), Ok(Command::Quit));
+    }
+
+    #[test]
+    fn parse_loi() {
+        assert!(parse_command("add").is_err()); // thiếu tên
+        assert!(parse_command("done abc").is_err()); // id không phải số
+        assert!(parse_command("xyz").is_err()); // lệnh lạ
+    }
 }

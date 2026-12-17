@@ -1,5 +1,7 @@
 use std::io::{self, Write};
 
+const DATA_FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tasks.txt");
+
 struct Task {
     id: u32,
     title: String,
@@ -77,6 +79,50 @@ impl TodoList {
         }
         &self.tasks
     }
+
+    // save tasks to a file
+    fn save(&self, path: &str) -> io::Result<()> {
+        let mut file = std::fs::File::create(path)?;
+        for task in &self.tasks {
+            writeln!(file, "{}|{}|{}", task.id, task.title, task.done)?;
+        }
+        Ok(())
+    }
+
+    // load tasks from a file
+    fn load(&mut self, path: &str) -> io::Result<()> {
+        if !std::path::Path::new(path).exists() {
+            return Ok(());
+        }
+
+        let content = std::fs::read_to_string(path)?;
+        self.tasks.clear();
+        self.next_id = 1;
+
+        for line in content.lines() {
+             // dòng có dạng: id|title|done
+             let Some((id, rest))  = line.split_once("|") else {
+                continue;
+             };
+
+             let Some((title, done)) = rest.split_once("|") else {
+                continue;
+             };
+
+             let Ok(id) = id.parse::<u32>() else {
+                continue;
+             };
+
+             self.tasks.push(Task {
+                id,
+                title: title.to_string(),
+                done: done == "true",
+             });
+             self.next_id = self.next_id.max(id + 1);
+        }
+
+        Ok(())
+    }
 }
 
 #[derive(Debug, PartialEq)]
@@ -86,6 +132,8 @@ enum Command {
     Delete(u32),
     List,
     Quit,
+    Save,
+    Load,
 }
 
 // ----phân tích chuỗi nhập thành Command.
@@ -108,6 +156,8 @@ fn parse_command(input: &str) -> Result<Command, String> {
         "delete" => parse_id(arg).map(Command::Delete),
         "list" => Ok(Command::List),
         "quit" => Ok(Command::Quit),
+        "save" => Ok(Command::Save),
+        "load" => Ok(Command::Load),
         _ => Err(format!("Lệnh không hợp lệ: {}", cmd)),
     }
 }
@@ -152,6 +202,20 @@ fn main() {
                 }
                 Command::Quit => {
                     break;
+                }
+                Command::Save => {
+                    if let Err(e) = todo.save(DATA_FILE) {
+                        println!("Lỗi khi lưu dữ liệu: {}", e);
+                    } else {
+                        println!("Đã lưu dữ liệu vào file: {}", DATA_FILE);
+                    }
+                }
+                Command::Load => {
+                    if let Err(e) = todo.load(DATA_FILE) {
+                        println!("Lỗi khi tải dữ liệu: {}", e);
+                    } else {
+                        println!("Đã tải dữ liệu từ file: {}", DATA_FILE);
+                    }
                 }
             },
 

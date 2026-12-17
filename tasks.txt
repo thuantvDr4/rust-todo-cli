@@ -1,0 +1,4 @@
+1|Buy food|false
+2|Do homework|false
+3|do exercise|true
+4|task 1|true

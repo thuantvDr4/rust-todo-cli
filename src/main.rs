@@ -349,6 +349,7 @@ use super::*;
 
         let mut t1 = TodoList::new();
         t1.add("A");
+        t1.add("a|b");
         let id = t1.add("B");
         t1.complete(id).unwrap();
 

@@ -105,7 +105,7 @@ impl TodoList {
                 continue;
              };
 
-             let Some((title, done)) = rest.split_once("|") else {
+             let Some((title, done)) = rest.rsplit_once("|") else {
                 continue;
              };
 
@@ -230,7 +230,17 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use super::*;
+    use std::{fs::remove_file, path};
+
+use super::*;
+
+    fn temp_path(name:&str) -> String{
+        std::env::temp_dir()
+        .join(format!("todo_cli{name}.txt"))
+        .to_str()
+        .unwrap()
+        .to_string()
+    }
 
     #[test]
     fn add_tang_id() {
@@ -286,5 +296,79 @@ mod tests {
         assert!(parse_command("add").is_err()); // thiếu tên
         assert!(parse_command("done abc").is_err()); // id không phải số
         assert!(parse_command("xyz").is_err()); // lệnh lạ
+    }
+
+    //Test save: Ý tưởng: lưu xong, đọc file lên và so với nội dung mong đợi.
+    #[test]
+    fn save_ghi_dung_noi_dung() {
+        // chuan bị
+        let path = temp_path("save");
+        let mut t = TodoList::new();
+        t.add("A");
+        let id = t.add("B");
+        t.complete(id).unwrap();
+        
+        // thuc hien
+        t.save(&path).unwrap();
+
+        // so sanh
+        let content = std::fs::read_to_string(&path).unwrap();
+        assert_eq!(content, "1|A|false\n2|B|true\n");
+
+        // don file tam
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    // Test load:  tự tạo file bằng tay, rồi gọi load và kiểm tra danh sách.
+    #[test]
+    fn load_doc_dung_noi_dung(){
+        let path = temp_path("load");
+        std::fs::write(&path,  "1|A|false\n2|B|true\n").unwrap();
+
+        //thuc hien
+        let mut t = TodoList::new();
+        t.load(&path).unwrap();
+
+        //so sanh
+        assert_eq!(t.list().len(), 2);
+        assert_eq!(t.list()[0].title, "A");
+        assert!(!t.list()[0].done);
+        assert_eq!(t.list()[1].title, "B");
+        assert!(t.list()[1].done);
+        assert_eq!(t.next_id, 3);
+
+        // don file tam
+        std::fs::remove_file(&path).unwrap();
+    }
+
+    // Bước 4: Test lưu rồi tải lại (round trip)
+    #[test]
+    fn save_load_round_trip() {
+        //chuan bi
+        let path = temp_path("round_trip");
+
+        let mut t1 = TodoList::new();
+        t1.add("A");
+        let id = t1.add("B");
+        t1.complete(id).unwrap();
+
+        // save
+        t1.save(&path).unwrap();
+
+        // load
+        let mut t2 = TodoList::new();
+        t2.load(&path).unwrap();
+
+        // so sanh
+        assert_eq!(t1.list().len(), t2.list().len());
+        for (task1, task2) in t1.list().iter().zip(t2.list().iter()) {
+            assert_eq!(task1.id, task2.id);
+            assert_eq!(task1.title, task2.title);
+            assert_eq!(task1.done, task2.done);
+        }
+        assert_eq!(t1.next_id, t2.next_id);
+
+        // don file tam
+        std::fs::remove_file(&path).unwrap();
     }
 }

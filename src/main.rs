@@ -100,27 +100,40 @@ impl TodoList {
         self.next_id = 1;
 
         for line in content.lines() {
-             // dòng có dạng: id|title|done
-             let Some((id, rest))  = line.split_once("|") else {
+            // dòng có dạng: id|title|done
+            let Some((id, rest)) = line.split_once("|") else {
                 continue;
-             };
+            };
 
-             let Some((title, done)) = rest.rsplit_once("|") else {
+            let Some((title, done)) = rest.rsplit_once("|") else {
                 continue;
-             };
+            };
 
-             let Ok(id) = id.parse::<u32>() else {
+            let Ok(id) = id.parse::<u32>() else {
                 continue;
-             };
+            };
 
-             self.tasks.push(Task {
+            self.tasks.push(Task {
                 id,
                 title: title.to_string(),
                 done: done == "true",
-             });
-             self.next_id = self.next_id.max(id + 1);
+            });
+            self.next_id = self.next_id.max(id + 1);
         }
 
+        Ok(())
+    }
+
+    // edit a task by id
+    fn edit(&mut self, id: u32, new_title: &str) -> Result<(), String> {
+        let task = self
+            .tasks
+            .iter_mut()
+            .find(|t| t.id == id)
+            .ok_or_else(|| format!("Không tìm thấy id: {id}"))?;
+
+        // update title
+        task.title = new_title.to_string();
         Ok(())
     }
 }
@@ -134,6 +147,7 @@ enum Command {
     Quit,
     Save,
     Load,
+    Edit(u32, String),
 }
 
 // ----phân tích chuỗi nhập thành Command.
@@ -158,6 +172,15 @@ fn parse_command(input: &str) -> Result<Command, String> {
         "quit" => Ok(Command::Quit),
         "save" => Ok(Command::Save),
         "load" => Ok(Command::Load),
+        "edit" => {
+            // tách "2 Mua sữa" thành id_str = "2", new_title = "Mua sữa"
+            let (id_str, new_title) = match arg.split_once(" ") {
+                Some((i, n)) => (i, n.trim()),
+                None => return Err("Thiếu id hoặc tên mới".to_string()),
+            };
+            let id = parse_id(id_str)?;
+            Ok(Command::Edit(id, new_title.to_string()))
+        }
         _ => Err(format!("Lệnh không hợp lệ: {}", cmd)),
     }
 }
@@ -170,7 +193,9 @@ fn parse_id(arg: &str) -> Result<u32, String> {
 
 fn main() {
     let mut todo = TodoList::new();
-    println!("Todo List - lệnh add <tên task> | done <id> | delete <id>, list, quit");
+    println!(
+        "Todo List - lệnh add <tên task> | done <id> | delete <id>, edit <id> <tên mới>, list, quit"
+    );
 
     loop {
         print!("> ");
@@ -217,6 +242,11 @@ fn main() {
                         println!("Đã tải dữ liệu từ file: {}", DATA_FILE);
                     }
                 }
+
+                Command::Edit(id, new_title) => match todo.edit(id, &new_title) {
+                    Ok(_) => println!("Đã chỉnh sửa task với id: {}", id),
+                    Err(e) => println!("Lỗi: {}", e),
+                },
             },
 
             Err(e) => {
@@ -232,14 +262,38 @@ fn main() {
 mod tests {
     use std::{fs::remove_file, path};
 
-use super::*;
+    use super::*;
 
-    fn temp_path(name:&str) -> String{
+    fn temp_path(name: &str) -> String {
         std::env::temp_dir()
-        .join(format!("todo_cli{name}.txt"))
-        .to_str()
-        .unwrap()
-        .to_string()
+            .join(format!("todo_cli{name}.txt"))
+            .to_str()
+            .unwrap()
+            .to_string()
+    }
+
+    #[test]
+    fn edit_doi_ten_task() {
+        let mut t = TodoList::new();
+        let id = t.add("Cũ");
+        assert!(t.edit(id, "Mới").is_ok());
+        assert_eq!(t.list()[0].title, "Mới");
+        assert!(t.edit(99, "Lỗi").is_err());
+
+        assert_eq!(
+            parse_command("edit 2 Mua sữa"),
+            Ok(Command::Edit(2, "Mua sữa".into()))
+        )
+    }
+
+    #[test]
+    fn parse_edit() {
+        assert_eq!(
+            parse_command("edit 2 Mua sữa tươi"),
+            Ok(Command::Edit(2, "Mua sữa tươi".into()))
+        );
+        assert!(parse_command("edit 2").is_err()); // thiếu tên mới
+        assert!(parse_command("edit abc x").is_err()); // id không phải số
     }
 
     #[test]
@@ -307,7 +361,7 @@ use super::*;
         t.add("A");
         let id = t.add("B");
         t.complete(id).unwrap();
-        
+
         // thuc hien
         t.save(&path).unwrap();
 
@@ -321,9 +375,9 @@ use super::*;
 
     // Test load:  tự tạo file bằng tay, rồi gọi load và kiểm tra danh sách.
     #[test]
-    fn load_doc_dung_noi_dung(){
+    fn load_doc_dung_noi_dung() {
         let path = temp_path("load");
-        std::fs::write(&path,  "1|A|false\n2|B|true\n").unwrap();
+        std::fs::write(&path, "1|A|false\n2|B|true\n").unwrap();
 
         //thuc hien
         let mut t = TodoList::new();

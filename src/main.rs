@@ -210,6 +210,14 @@ fn parse_id(arg: &str) -> Result<u32, TodoError> {
 
 fn main() {
     let mut todo = TodoList::new();
+    // load file
+    if let Err(e) = todo.load(DATA_FILE) {
+        println!("Lỗi khi tải dữ liệu: {}", e);
+    } else {
+        println!("Đã tải dữ liệu từ file: {}", DATA_FILE);
+        todo.list();
+    }
+
     println!(
         "Todo List - lệnh add <tên task> | done <id> | delete <id>, edit <id> <tên mới>, list, quit"
     );

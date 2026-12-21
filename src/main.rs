@@ -71,7 +71,7 @@ fn main() {
     }
 
     println!(
-        "Todo List - lệnh add <tên task> | done <id> | delete <id>, edit <id> <tên mới>, list, quit"
+        "Todo List - lệnh add <tên task> | done <id> | delete <id> | edit <id> <tên mới> | list | save | load | quit"
     );
 
     loop {

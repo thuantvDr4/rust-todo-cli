@@ -18,9 +18,9 @@ impl std::fmt::Display for TodoError {
 }
 
 #[cfg(test)]
-mod tests{
+mod tests {
     use super::*;
- 
+
     #[test]
     fn hien_thi_loi() {
         assert_eq!(TodoError::NotFound(5).to_string(), "Không tìm thấy id: 5");

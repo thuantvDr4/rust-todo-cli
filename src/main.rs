@@ -1,6 +1,27 @@
-use std::io::{self, Write};
+use std::{
+    fmt::write,
+    io::{self, Write},
+};
 
 const DATA_FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tasks.txt");
+#[derive(Debug, PartialEq)]
+enum TodoError {
+    NotFound(u32),         // không tìm thấy task
+    InvalidId,             // id không phải số
+    MissingTitle,          // thiếu tên task
+    UnknowCommand(String), //lệnh lạ, kèm tên lệnh đã gõ
+}
+
+impl std::fmt::Display for TodoError {
+    fn fmt(&self, f: &mut std::fmt::Formatter) -> std::fmt::Result {
+        match self {
+            TodoError::NotFound(id) => write!(f, "Không tìm thấy id: {id}"),
+            TodoError::InvalidId => write!(f, "ID không hợp lệ"),
+            TodoError::MissingTitle => write!(f, "Thiếu tên task"),
+            TodoError::UnknowCommand(cmd) => write!(f, "Lệnh không hợp lệ: {cmd}"),
+        }
+    }
+}
 
 struct Task {
     id: u32,
@@ -39,23 +60,23 @@ impl TodoList {
     }
 
     // complete a task by id
-    fn complete(&mut self, id: u32) -> Result<(), String> {
+    fn complete(&mut self, id: u32) -> Result<(), TodoError> {
         let task = self
             .tasks
             .iter_mut()
             .find(|t| t.id == id)
-            .ok_or_else(|| format!("Không tìm thấy id: {id}"))?;
+            .ok_or_else(|| TodoError::NotFound(id))?;
         task.done = true;
         Ok(())
     }
 
     // delete a task by id
-    fn delete(&mut self, id: u32) -> Result<(), String> {
+    fn delete(&mut self, id: u32) -> Result<(), TodoError> {
         let index = self
             .tasks
             .iter()
             .position(|t| t.id == id)
-            .ok_or_else(|| format!("Không tìm thấy id: {id}"))?;
+            .ok_or_else(|| TodoError::NotFound(id))?;
 
         self.tasks.remove(index);
 
@@ -125,12 +146,12 @@ impl TodoList {
     }
 
     // edit a task by id
-    fn edit(&mut self, id: u32, new_title: &str) -> Result<(), String> {
+    fn edit(&mut self, id: u32, new_title: &str) -> Result<(), TodoError> {
         let task = self
             .tasks
             .iter_mut()
             .find(|t| t.id == id)
-            .ok_or_else(|| format!("Không tìm thấy id: {id}"))?;
+            .ok_or_else(|| TodoError::NotFound(id))?;
 
         // update title
         task.title = new_title.to_string();
@@ -151,7 +172,7 @@ enum Command {
 }
 
 // ----phân tích chuỗi nhập thành Command.
-fn parse_command(input: &str) -> Result<Command, String> {
+fn parse_command(input: &str) -> Result<Command, TodoError> {
     let input = input.trim();
     let (cmd, arg) = match input.split_once(' ') {
         Some((c, a)) => (c, a.trim()),
@@ -161,7 +182,7 @@ fn parse_command(input: &str) -> Result<Command, String> {
     match cmd {
         "add" => {
             if arg.is_empty() {
-                Err("Thiếu tên Task".to_string())
+                Err(TodoError::MissingTitle)
             } else {
                 Ok(Command::Add(arg.to_string()))
             }
@@ -176,19 +197,18 @@ fn parse_command(input: &str) -> Result<Command, String> {
             // tách "2 Mua sữa" thành id_str = "2", new_title = "Mua sữa"
             let (id_str, new_title) = match arg.split_once(" ") {
                 Some((i, n)) => (i, n.trim()),
-                None => return Err("Thiếu id hoặc tên mới".to_string()),
+                None => return Err(TodoError::MissingTitle),
             };
             let id = parse_id(id_str)?;
             Ok(Command::Edit(id, new_title.to_string()))
         }
-        _ => Err(format!("Lệnh không hợp lệ: {}", cmd)),
+        _ => Err(TodoError::UnknowCommand(cmd.to_string())),
     }
 }
 
 // fn parse id
-fn parse_id(arg: &str) -> Result<u32, String> {
-    arg.parse::<u32>()
-        .map_err(|_| "ID không hợp lệ".to_string())
+fn parse_id(arg: &str) -> Result<u32, TodoError> {
+    arg.parse::<u32>().map_err(|_| TodoError::InvalidId)
 }
 
 fn main() {
@@ -273,6 +293,11 @@ mod tests {
     }
 
     #[test]
+    fn hien_thi_loi() {
+        assert_eq!(TodoError::NotFound(5).to_string(), "Không tìm thấy id: 5");
+    }
+
+    #[test]
     fn edit_doi_ten_task() {
         let mut t = TodoList::new();
         let id = t.add("Cũ");
@@ -311,7 +336,7 @@ mod tests {
         let id = t.add("A");
         assert!(t.complete(id).is_ok());
         assert!(t.list()[0].done);
-        assert!(t.complete(99).is_err());
+        assert_eq!(t.complete(99), Err(TodoError::NotFound(99)));
     }
 
     #[test]
@@ -347,9 +372,12 @@ mod tests {
 
     #[test]
     fn parse_loi() {
-        assert!(parse_command("add").is_err()); // thiếu tên
-        assert!(parse_command("done abc").is_err()); // id không phải số
-        assert!(parse_command("xyz").is_err()); // lệnh lạ
+        assert_eq!(parse_command("add"), Err(TodoError::MissingTitle)); // thiếu tên
+        assert_eq!(parse_command("done abc"), Err(TodoError::InvalidId)); // id không phải số
+        assert_eq!(
+            parse_command("xyz"),
+            Err(TodoError::UnknowCommand("xyz".into()))
+        ); // lệnh lạ
     }
 
     //Test save: Ý tưởng: lưu xong, đọc file lên và so với nội dung mong đợi.

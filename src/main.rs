@@ -1,7 +1,10 @@
 mod error;
 use error::TodoError;
 
-use std::io::{self, Write};
+use std::{
+    io::{self, Write},
+    process::ExitCode,
+};
 
 mod todo_list;
 use todo_list::TodoList;
@@ -60,20 +63,63 @@ fn parse_id(arg: &str) -> Result<u32, TodoError> {
     arg.parse::<u32>().map_err(|_| TodoError::InvalidId)
 }
 
-fn main() {
-    let mut todo = TodoList::new();
-    // load file
-    if let Err(e) = todo.load(DATA_FILE) {
-        println!("Lỗi khi tải dữ liệu: {}", e);
-    } else {
-        println!("Đã tải dữ liệu từ file: {}", DATA_FILE);
-        todo.list();
-    }
+fn execute(todo: &mut TodoList, cmd: Command) -> Result<bool, TodoError> {
+    match cmd {
+        Command::Add(title) => {
+            let id = todo.add(&title);
+            println!("Đã thêm task với id: {}", id);
+            Ok(true)
+        }
+        Command::Complete(id) => {
+            todo.complete(id)?;
+            println!("Đã hoàn thành task với id: {id}");
+            Ok(true)
+        }
 
+        Command::Edit(id, new_title) => {
+            todo.edit(id, &new_title)?;
+            println!("Đã chỉnh sửa task với id: {}", id);
+            Ok(true)
+        }
+
+        Command::Delete(id) => {
+            todo.delete(id)?;
+            println!("Đã xóa task với id: {}", id);
+            Ok(true)
+        }
+
+        Command::Save => {
+            if let Err(e) = todo.save(DATA_FILE) {
+                println!("Lỗi khi lưu dữ liệu: {}", e);
+            } else {
+                println!("Đã lưu dữ liệu vào file: {}", DATA_FILE);
+            }
+            Ok(false)
+        }
+
+        Command::Load => {
+            if let Err(e) = todo.load(DATA_FILE) {
+                println!("Lỗi khi tải dữ liệu: {}", e);
+            } else {
+                println!("Đã tải dữ liệu từ file: {}", DATA_FILE);
+            }
+            Ok(false)
+        }
+
+        Command::List => {
+            todo.list();
+            Ok(false)
+        }
+
+        Command::Quit => Ok(false),
+    }
+}
+
+fn run_interactive(todo: &mut TodoList) {
+    todo.list();
     println!(
         "Todo List - lệnh add <tên task> | done <id> | delete <id> | edit <id> <tên mới> | list | save | load | quit"
     );
-
     loop {
         print!("> ");
 
@@ -86,53 +132,55 @@ fn main() {
 
         // match parse_command(&input)
         match parse_command(input.trim()) {
-            Ok(cmd) => match cmd {
-                Command::Add(title) => {
-                    let id = todo.add(&title);
-                    println!("Đã thêm task với id: {}", id);
+            Ok(Command::Quit) => break,
+            Ok(cmd) => {
+                if let Err(e) = execute(todo, cmd) {
+                    println!("Lỗi: {e}");
                 }
-                Command::Complete(id) => match todo.complete(id) {
-                    Ok(_) => println!("Đã hoàn thành task với id: {}", id),
-                    Err(e) => println!("Lỗi: {}", e),
-                },
-                Command::Delete(id) => match todo.delete(id) {
-                    Ok(_) => println!("Đã xóa task với id: {}", id),
-                    Err(e) => println!("Lỗi: {}", e),
-                },
-                Command::List => {
-                    todo.list();
-                }
-                Command::Quit => {
-                    break;
-                }
-                Command::Save => {
-                    if let Err(e) = todo.save(DATA_FILE) {
-                        println!("Lỗi khi lưu dữ liệu: {}", e);
-                    } else {
-                        println!("Đã lưu dữ liệu vào file: {}", DATA_FILE);
-                    }
-                }
-                Command::Load => {
-                    if let Err(e) = todo.load(DATA_FILE) {
-                        println!("Lỗi khi tải dữ liệu: {}", e);
-                    } else {
-                        println!("Đã tải dữ liệu từ file: {}", DATA_FILE);
-                    }
-                }
-
-                Command::Edit(id, new_title) => match todo.edit(id, &new_title) {
-                    Ok(_) => println!("Đã chỉnh sửa task với id: {}", id),
-                    Err(e) => println!("Lỗi: {}", e),
-                },
-            },
+            }
 
             Err(e) => {
                 println!("Lỗi: {}", e);
             }
         }
     }
+}
 
-    println!("-----END");
+fn run_once(todo: &mut TodoList, input: &str) -> ExitCode {
+    match parse_command(input).and_then(|cmd| execute(todo, cmd)) {
+        Ok(true) => match todo.save(DATA_FILE) {
+            // có thay đổi thì tự lưu
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => {
+                eprintln!("Lỗi khi lưu dữ liệu: {e}");
+                ExitCode::FAILURE
+            }
+        },
+        Ok(false) => ExitCode::SUCCESS,
+        Err(e) => {
+            eprintln!("Lỗi: {e}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn main() -> ExitCode {
+    let args: Vec<String> = std::env::args().skip(1).collect();
+
+    let mut todo = TodoList::new();
+    // load file
+    if let Err(e) = todo.load(DATA_FILE) {
+        eprintln!("Lỗi khi tải dữ liệu: {}", e);
+        return ExitCode::FAILURE;
+    }
+
+    //loop
+    if args.is_empty() {
+        run_interactive(&mut todo);
+        ExitCode::SUCCESS
+    } else {
+        run_once(&mut todo, &args.join(" "))
+    }
 }
 
 #[cfg(test)]
@@ -169,5 +217,21 @@ mod tests {
             parse_command("xyz"),
             Err(TodoError::UnknownCommand("xyz".into()))
         ); // lệnh lạ
+    }
+
+    #[test]
+    fn execute_bao_thay_doi() {
+        let mut t = TodoList::new();
+        assert_eq!(execute(&mut t, Command::Add("A".into())), Ok(true));
+        assert_eq!(execute(&mut t, Command::List), Ok(false));
+        assert_eq!(
+            execute(&mut t, Command::Complete(99)),
+            Err(TodoError::NotFound(99))
+        );
+
+        assert_eq!(
+            execute(&mut t, Command::Edit(99, "x".into())),
+            Err(TodoError::NotFound(99))
+        );
     }
 }

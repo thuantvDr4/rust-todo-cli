@@ -2,3 +2,6 @@
 2|Do homework|false
 3|do exercise|true
 4|task 1|true
+5|Mua sữa|false
+6|Đi bơi biển|false
+7|Đi siêu thị|false

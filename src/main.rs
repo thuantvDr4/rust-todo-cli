@@ -1,15 +1,12 @@
-use std::{
-    fmt::write,
-    io::{self, Write},
-};
+use std::io::{self, Write};
 
 const DATA_FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tasks.txt");
 #[derive(Debug, PartialEq)]
 enum TodoError {
-    NotFound(u32),         // không tìm thấy task
-    InvalidId,             // id không phải số
-    MissingTitle,          // thiếu tên task
-    UnknowCommand(String), //lệnh lạ, kèm tên lệnh đã gõ
+    NotFound(u32),          // không tìm thấy task
+    InvalidId,              // id không phải số
+    MissingTitle,           // thiếu tên task
+    UnknownCommand(String), //lệnh lạ, kèm tên lệnh đã gõ
 }
 
 impl std::fmt::Display for TodoError {
@@ -18,7 +15,7 @@ impl std::fmt::Display for TodoError {
             TodoError::NotFound(id) => write!(f, "Không tìm thấy id: {id}"),
             TodoError::InvalidId => write!(f, "ID không hợp lệ"),
             TodoError::MissingTitle => write!(f, "Thiếu tên task"),
-            TodoError::UnknowCommand(cmd) => write!(f, "Lệnh không hợp lệ: {cmd}"),
+            TodoError::UnknownCommand(cmd) => write!(f, "Lệnh không hợp lệ: {cmd}"),
         }
     }
 }
@@ -65,7 +62,7 @@ impl TodoList {
             .tasks
             .iter_mut()
             .find(|t| t.id == id)
-            .ok_or_else(|| TodoError::NotFound(id))?;
+            .ok_or(TodoError::NotFound(id))?;
         task.done = true;
         Ok(())
     }
@@ -76,7 +73,7 @@ impl TodoList {
             .tasks
             .iter()
             .position(|t| t.id == id)
-            .ok_or_else(|| TodoError::NotFound(id))?;
+            .ok_or(TodoError::NotFound(id))?;
 
         self.tasks.remove(index);
 
@@ -151,7 +148,7 @@ impl TodoList {
             .tasks
             .iter_mut()
             .find(|t| t.id == id)
-            .ok_or_else(|| TodoError::NotFound(id))?;
+            .ok_or(TodoError::NotFound(id))?;
 
         // update title
         task.title = new_title.to_string();
@@ -202,7 +199,7 @@ fn parse_command(input: &str) -> Result<Command, TodoError> {
             let id = parse_id(id_str)?;
             Ok(Command::Edit(id, new_title.to_string()))
         }
-        _ => Err(TodoError::UnknowCommand(cmd.to_string())),
+        _ => Err(TodoError::UnknownCommand(cmd.to_string())),
     }
 }
 
@@ -280,8 +277,6 @@ fn main() {
 
 #[cfg(test)]
 mod tests {
-    use std::{fs::remove_file, path};
-
     use super::*;
 
     fn temp_path(name: &str) -> String {
@@ -303,7 +298,7 @@ mod tests {
         let id = t.add("Cũ");
         assert!(t.edit(id, "Mới").is_ok());
         assert_eq!(t.list()[0].title, "Mới");
-        assert!(t.edit(99, "Lỗi").is_err());
+        assert_eq!(t.edit(99, "Lỗi"), Err(TodoError::NotFound(99)));
 
         assert_eq!(
             parse_command("edit 2 Mua sữa"),
@@ -317,8 +312,8 @@ mod tests {
             parse_command("edit 2 Mua sữa tươi"),
             Ok(Command::Edit(2, "Mua sữa tươi".into()))
         );
-        assert!(parse_command("edit 2").is_err()); // thiếu tên mới
-        assert!(parse_command("edit abc x").is_err()); // id không phải số
+        assert_eq!(parse_command("edit 2"), Err(TodoError::MissingTitle)); // thiếu tên mới
+        assert_eq!(parse_command("edit abc x"), Err(TodoError::InvalidId)); // id không phải số
     }
 
     #[test]
@@ -344,10 +339,10 @@ mod tests {
         let mut t = TodoList::new();
         let id = t.add("A");
         t.add("B");
-        assert!(t.delete(id).is_ok());
+        assert_eq!(t.delete(id), Ok(()));
         assert_eq!(t.list().len(), 1);
         assert_eq!(t.list()[0].title, "B");
-        assert!(t.delete(id).is_err());
+        assert_eq!(t.delete(id), Err(TodoError::NotFound(id)));
     }
 
     #[test]
@@ -376,7 +371,7 @@ mod tests {
         assert_eq!(parse_command("done abc"), Err(TodoError::InvalidId)); // id không phải số
         assert_eq!(
             parse_command("xyz"),
-            Err(TodoError::UnknowCommand("xyz".into()))
+            Err(TodoError::UnknownCommand("xyz".into()))
         ); // lệnh lạ
     }
 

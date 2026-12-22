@@ -9,7 +9,7 @@ use std::{
 mod todo_list;
 use todo_list::TodoList;
 
-const DATA_FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tasks.txt");
+const DATA_FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tasks.json");
 
 #[derive(Debug, PartialEq)]
 enum Command {

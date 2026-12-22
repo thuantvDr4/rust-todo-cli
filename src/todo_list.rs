@@ -1,6 +1,8 @@
 use crate::error::TodoError;
+use serde::{Deserialize, Serialize};
 use std::io::{self, Write};
 
+#[derive(Serialize, Deserialize)]
 pub struct Task {
     id: u32,
     title: String,
@@ -79,8 +81,23 @@ impl TodoList {
         &self.tasks
     }
 
-    // save tasks to a file
     pub fn save(&self, path: &str) -> io::Result<()> {
+        let json = serde_json::to_string_pretty(&self.tasks)?;
+        std::fs::write(path, json)
+    }
+
+    pub fn load(&mut self, path: &str) -> io::Result<()> {
+        if !std::path::Path::new(path).exists() {
+            return Ok(());
+        }
+        let content = std::fs::read_to_string(path)?;
+        self.tasks = serde_json::from_str(&content)?;
+        self.next_id = self.tasks.iter().map(|t| t.id).max().unwrap_or(0) + 1;
+        Ok(())
+    }
+
+    // save tasks to a file
+    pub fn save_file(&self, path: &str) -> io::Result<()> {
         let mut file = std::fs::File::create(path)?;
         for task in &self.tasks {
             writeln!(file, "{}|{}|{}", task.id, task.title, task.done)?;
@@ -89,7 +106,7 @@ impl TodoList {
     }
 
     // load tasks from a file
-    pub fn load(&mut self, path: &str) -> io::Result<()> {
+    pub fn load_file(&mut self, path: &str) -> io::Result<()> {
         if !std::path::Path::new(path).exists() {
             return Ok(());
         }
@@ -143,7 +160,7 @@ mod tests {
 
     fn temp_path(name: &str) -> String {
         std::env::temp_dir()
-            .join(format!("todo_cli{name}.txt"))
+            .join(format!("todo_cli{name}.json"))
             .to_str()
             .unwrap()
             .to_string()
@@ -190,8 +207,9 @@ mod tests {
 
         // so sanh
         let content = std::fs::read_to_string(&path).unwrap();
-        assert_eq!(content, "1|A|false\n2|B|true\n");
-
+        assert!(content.contains(r#""title": "A""#));
+        assert!(content.contains(r#""title": "B""#));
+        assert!(content.contains(r#""done": true"#));
         // don file tam
         std::fs::remove_file(&path).unwrap();
     }
@@ -200,7 +218,11 @@ mod tests {
     #[test]
     fn load_doc_dung_noi_dung() {
         let path = temp_path("load");
-        std::fs::write(&path, "1|A|false\n2|B|true\n").unwrap();
+        let json = r#"[
+    {"id": 1, "title": "A", "done": false},
+    {"id": 2, "title": "B", "done": true}
+]"#;
+        std::fs::write(&path, json).unwrap();
 
         //thuc hien
         let mut t = TodoList::new();

@@ -1,6 +1,6 @@
 use crate::error::TodoError;
 use serde::{Deserialize, Serialize};
-use std::io::{self, Write};
+use std::io;
 
 #[derive(Serialize, Deserialize)]
 pub struct Task {
@@ -93,50 +93,6 @@ impl TodoList {
         let content = std::fs::read_to_string(path)?;
         self.tasks = serde_json::from_str(&content)?;
         self.next_id = self.tasks.iter().map(|t| t.id).max().unwrap_or(0) + 1;
-        Ok(())
-    }
-
-    // save tasks to a file
-    pub fn save_file(&self, path: &str) -> io::Result<()> {
-        let mut file = std::fs::File::create(path)?;
-        for task in &self.tasks {
-            writeln!(file, "{}|{}|{}", task.id, task.title, task.done)?;
-        }
-        Ok(())
-    }
-
-    // load tasks from a file
-    pub fn load_file(&mut self, path: &str) -> io::Result<()> {
-        if !std::path::Path::new(path).exists() {
-            return Ok(());
-        }
-
-        let content = std::fs::read_to_string(path)?;
-        self.tasks.clear();
-        self.next_id = 1;
-
-        for line in content.lines() {
-            // dòng có dạng: id|title|done
-            let Some((id, rest)) = line.split_once("|") else {
-                continue;
-            };
-
-            let Some((title, done)) = rest.rsplit_once("|") else {
-                continue;
-            };
-
-            let Ok(id) = id.parse::<u32>() else {
-                continue;
-            };
-
-            self.tasks.push(Task {
-                id,
-                title: title.to_string(),
-                done: done == "true",
-            });
-            self.next_id = self.next_id.max(id + 1);
-        }
-
         Ok(())
     }
 

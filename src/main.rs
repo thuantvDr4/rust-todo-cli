@@ -1,3 +1,5 @@
+use clap::{Parser, Subcommand};
+
 mod error;
 use error::TodoError;
 
@@ -11,6 +13,35 @@ use todo_list::TodoList;
 
 const DATA_FILE: &str = concat!(env!("CARGO_MANIFEST_DIR"), "/tasks.json");
 
+/// Quản lý danh sách việc cần làm
+#[derive(Parser)]
+#[command(name = "todo", version)]
+struct Cli {
+    #[command(subcommand)]
+    command: Option<Commands>,
+}
+
+#[derive(Subcommand)]
+enum Commands {
+    /// Thêm task mới
+    Add {
+        #[arg(required = true)]
+        title: Vec<String>,
+    },
+    /// Đánh dấu task đã hoàn thành
+    Done { id: u32 },
+    /// Xóa task
+    Delete { id: u32 },
+    /// Đổi tên task
+    Edit {
+        id: u32,
+        #[arg(required = true)]
+        title: Vec<String>,
+    },
+    /// Hiện danh sách task
+    List,
+}
+
 #[derive(Debug, PartialEq)]
 enum Command {
     Add(String),
@@ -21,6 +52,19 @@ enum Command {
     Save,
     Load,
     Edit(u32, String),
+}
+
+//--- Đổi Commands sang Command
+impl From<Commands> for Command {
+    fn from(c: Commands) -> Self {
+        match c {
+            Commands::Add { title } => Command::Add(title.join(" ")),
+            Commands::Done { id } => Command::Complete(id),
+            Commands::Edit { id, title } => Command::Edit(id, title.join(" ")),
+            Commands::Delete { id } => Command::Delete(id),
+            Commands::List => Command::List,
+        }
+    }
 }
 
 // ----phân tích chuỗi nhập thành Command.
@@ -146,8 +190,8 @@ fn run_interactive(todo: &mut TodoList) {
     }
 }
 
-fn run_once(todo: &mut TodoList, input: &str) -> ExitCode {
-    match parse_command(input).and_then(|cmd| execute(todo, cmd)) {
+fn run_once(todo: &mut TodoList, cmd: Command) -> ExitCode {
+    match execute(todo, cmd) {
         Ok(true) => match todo.save(DATA_FILE) {
             // có thay đổi thì tự lưu
             Ok(()) => ExitCode::SUCCESS,
@@ -165,7 +209,7 @@ fn run_once(todo: &mut TodoList, input: &str) -> ExitCode {
 }
 
 fn main() -> ExitCode {
-    let args: Vec<String> = std::env::args().skip(1).collect();
+    let cli = Cli::parse();
 
     let mut todo = TodoList::new();
     // load file
@@ -175,17 +219,34 @@ fn main() -> ExitCode {
     }
 
     //loop
-    if args.is_empty() {
-        run_interactive(&mut todo);
-        ExitCode::SUCCESS
-    } else {
-        run_once(&mut todo, &args.join(" "))
+    match cli.command {
+        None => {
+            run_interactive(&mut todo);
+            ExitCode::SUCCESS
+        }
+        Some(c) => run_once(&mut todo, c.into()),
     }
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn clap_gop_title_nhieu_tu() {
+        let cli = Cli::try_parse_from(["todo", "add", "Mua", "sữa"]).unwrap();
+        assert_eq!(
+            Command::from(cli.command.unwrap()),
+            Command::Add("Mua sữa".into())
+        );
+    }
+
+    #[test]
+    fn clap_bao_loi() {
+        assert!(Cli::try_parse_from(["todo", "done", "abc"]).is_err());
+        assert!(Cli::try_parse_from(["todo", "add"]).is_err());
+        assert!(Cli::try_parse_from(["todo", "xyz"]).is_err());
+    }
 
     #[test]
     fn parse_edit() {
